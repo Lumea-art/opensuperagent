@@ -287,7 +287,7 @@ function orderInbox(items: InboxItem[]): InboxItem[] {
   return [...steer, ...rest];
 }
 
-function buildWorkerPrompt(
+export function buildWorkerPrompt(
   systemPrompt: string,
   skills: string[],
   project?: ProjectContext | null,

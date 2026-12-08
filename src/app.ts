@@ -22,6 +22,7 @@ import { RouterTools, RouterLoop } from "./router/index.js";
 import { WorkerControls, WorkerLoop } from "./worker/index.js";
 import { Supervisor } from "./supervisor/index.js";
 import { WatchdogLoop } from "./watchdog/index.js";
+import { Scheduler } from "./schedule/index.js";
 import { EventBus } from "./events/bus.js";
 import { loadLlmConfig } from "./llm/index.js";
 import { SettingsStore } from "./settings/store.js";
@@ -54,6 +55,7 @@ export class App {
   readonly lock: InstanceLock;
   readonly events: EventBus;
   readonly ingress: Ingress;
+  readonly scheduler: Scheduler;
   readonly delivery: DeliveryService;
   readonly console: ConsoleChannelIngress;
   readonly workspaces: WorkspaceManager;
@@ -119,9 +121,16 @@ export class App {
     this.agentRuntime = new AgentRuntime(this.agents, this.store, config);
     this.adapters = new Adapters(this.settings, this.store);
     this.ingress = new Ingress(this.store, this.paths, config, (source) => {
+      // Schedules are internal: they are declared in the same config file that
+      // declares the external sources, so they do not need their own entry.
+      if (source === "schedule") return true;
       if (source === "github" || source === "feishu" || source === "webhook")
         return this.settings.adapters[source].enabled;
       return config.sources.some((s) => s.source === source);
+    });
+    this.scheduler = new Scheduler(config.schedules, {
+      submit: (input) => this.submitExternal(input),
+      events: this.events,
     });
     this.delivery = new DeliveryService(this.store, (delivery, error) =>
       this.events.emit({
@@ -453,6 +462,7 @@ export class App {
       }
 
       const canRun = this.hasTestFacade || this.settings.ready;
+      const scheduled = canRun ? this.scheduler.tick() : 0;
       const progress = await Promise.allSettled([
         canRun ? this.routerLoop.tick() : Promise.resolve(false),
         canRun ? this.workerLoop.tickAll() : Promise.resolve(0),
@@ -474,11 +484,18 @@ export class App {
       const sent =
         (progress[3]?.status === "fulfilled" ? Number(progress[3].value) : 0) +
         (await this.delivery.flushPending());
-      if (routed || worked > 0 || watched || sent > 0 || completed.length > 0) {
+      if (
+        routed ||
+        worked > 0 ||
+        watched ||
+        scheduled > 0 ||
+        sent > 0 ||
+        completed.length > 0
+      ) {
         this.events.emit({
           scope: "system",
           kind: "pump",
-          summary: `router=${routed} workers=${worked} watchdog=${watched} deliveries=${sent} ops=${completed.length}`,
+          summary: `router=${routed} workers=${worked} watchdog=${watched} scheduled=${scheduled} deliveries=${sent} ops=${completed.length}`,
         });
       }
     } catch (err) {

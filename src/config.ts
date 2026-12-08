@@ -88,6 +88,16 @@ const ConfigSchema = z.object({
     })
     .prefault({}),
   sources: z.array(SourceSchema).default([{ source: "console" }]),
+  schedules: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        cron: z.string().min(1),
+        objective: z.string().min(1),
+        enabled: z.boolean().default(true),
+      }),
+    )
+    .default([]),
   agent: z
     .object({
       // Normalize the old default selector for existing config files.

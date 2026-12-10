@@ -49,3 +49,14 @@ console:
 
 sources:
   - source: console
+
+# Cron is five fields in UTC: minute hour day-of-month month day-of-week.
+# Every due minute becomes one Router input; after downtime only the latest
+# missed run fires. Uncomment to try it.
+# schedules:
+#   - id: daily-deps
+#     cron: "0 9 * * 1-5"
+#     objective: "Check dependency updates and summarise what changed."
+#   - id: weekly-report
+#     cron: "0 10 * * 1"
+#     objective: "Summarise last week's issues and pull requests."
